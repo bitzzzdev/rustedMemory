@@ -1,0 +1,24 @@
+[package]
+name = "rm-hyprland"
+description = "rustedMemory Hyprland IPC compositor backend"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# Workspace deps
+async-trait = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+# Core crate
+rm-core = { path = "../rm-core" }
+
+# Unix domain sockets via nix / tokio
+nix = { workspace = true }
+
+[dev-dependencies]
+# none yet
