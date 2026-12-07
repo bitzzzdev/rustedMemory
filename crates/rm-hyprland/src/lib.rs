@@ -11,18 +11,15 @@
 //! format is not a stable serialized schema, so parsing tolerates both text
 //! and JSON replies and never fails the daemon on unexpected input.
 
-use rm_core::error::{CoreError, CoreResult};
-use rm_core::types::{
-    ApplicationClassification, ApplicationClass, ApplicationHints, OptimizationState, Process,
-    Window, Workspace,
-};
-use rm_core::{CompositorBackend, CompositorSnapshot, Event};
 use async_trait::async_trait;
+use rm_core::error::{CoreError, CoreResult};
+use rm_core::types::{Process, Window, Workspace};
+use rm_core::{CompositorBackend, Event};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::SystemTime;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-use tokio::io::{AsyncBufReadExt, BufReader, AsyncWriteExt};
 
 const DEFAULT_RUNTIME_DIR: &str = "/run/user/1000";
 
@@ -51,8 +48,8 @@ impl HyprlandIpc {
     }
 
     fn socket_dir(&self) -> CoreResult<PathBuf> {
-        let runtime_dir = std::env::var("XDG_RUNTIME_DIR")
-            .unwrap_or_else(|_| DEFAULT_RUNTIME_DIR.to_string());
+        let runtime_dir =
+            std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| DEFAULT_RUNTIME_DIR.to_string());
         let sig = self
             .instance_signature
             .clone()
@@ -115,23 +112,47 @@ impl CompositorBackend for HyprlandIpc {
         let mut seen_pids = HashMap::new();
 
         for client in &clients {
-            let address = client.get("address").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let address = client
+                .get("address")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
             let pid = client.get("pid").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-            let workspace_name = client.get("workspace")
+            let workspace_name = client
+                .get("workspace")
                 .and_then(|w| w.get("name").and_then(|v| v.as_str()))
                 .unwrap_or("")
                 .to_string();
-            let monitor = client.get("monitor")
+            let monitor = client
+                .get("monitor")
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string());
-            let title = client.get("title").and_then(|v| v.as_str()).map(|s| s.to_string());
-            let class = client.get("class").and_then(|v| v.as_str()).map(|s| s.to_string());
+            let title = client
+                .get("title")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let class = client
+                .get("class")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
 
             let visible = monitors_visible(&monitors, &address, &clients).unwrap_or(true);
-            let focused = client.get("focused").and_then(|v| v.as_bool()).unwrap_or(false);
-            let floating = client.get("floating").and_then(|v| v.as_bool()).unwrap_or(false);
-            let fullscreen = client.get("fullscreen").and_then(|v| v.as_bool()).unwrap_or(false);
-            let pinned = client.get("pinned").and_then(|v| v.as_bool()).unwrap_or(false);
+            let focused = client
+                .get("focused")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let floating = client
+                .get("floating")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let fullscreen = client
+                .get("fullscreen")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let pinned = client
+                .get("pinned")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
 
             windows.push(Window {
                 address,
@@ -234,17 +255,21 @@ fn parse_workspaces(reply: &str) -> CoreResult<Vec<Workspace>> {
     if let Ok(values) = serde_json::from_str::<Vec<serde_json::Value>>(reply) {
         return Ok(values
             .into_iter()
-            .filter_map(|v| {
+            .map(|v| {
                 let id = v.get("id").and_then(|x| x.as_i64()).unwrap_or(0) as i32;
-                let name = v.get("name").and_then(|x| x.as_str()).unwrap_or("").to_string();
+                let name = v
+                    .get("name")
+                    .and_then(|x| x.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 let active = v.get("active").and_then(|x| x.as_bool()).unwrap_or(false);
-                Some(Workspace {
+                Workspace {
                     id,
                     name,
                     active,
                     monitors: vec![],
                     special: false,
-                })
+                }
             })
             .collect());
     }
@@ -258,10 +283,10 @@ fn parse_workspaces(reply: &str) -> CoreResult<Vec<Workspace>> {
         let mut id = 0;
         let mut name = String::new();
         for token in line.split_whitespace() {
-            if token.starts_with("id:") {
-                id = token[3..].parse().unwrap_or(0);
-            } else if token.starts_with("name:") {
-                name = token[5..].to_string();
+            if let Some(stripped) = token.strip_prefix("id:") {
+                id = stripped.parse().unwrap_or(0);
+            } else if let Some(stripped) = token.strip_prefix("name:") {
+                name = stripped.to_string();
             }
         }
         out.push(Workspace {
@@ -288,9 +313,15 @@ fn parse_clients(reply: &str) -> CoreResult<Vec<serde_json::Value>> {
             continue;
         }
         let mut obj = serde_json::Map::new();
-        obj.insert("address".to_string(), serde_json::Value::String(line.split_whitespace().next().unwrap_or("").to_string()));
+        obj.insert(
+            "address".to_string(),
+            serde_json::Value::String(line.split_whitespace().next().unwrap_or("").to_string()),
+        );
         obj.insert("pid".to_string(), serde_json::Value::Number(0.into()));
-        obj.insert("workspace".to_string(), serde_json::Value::Object(serde_json::Map::new()));
+        obj.insert(
+            "workspace".to_string(),
+            serde_json::Value::Object(serde_json::Map::new()),
+        );
         out.push(serde_json::Value::Object(obj));
     }
     Ok(out)
