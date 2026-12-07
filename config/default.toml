@@ -1,0 +1,61 @@
+[general]
+enabled = true
+log_level = "info"
+startup_grace_period_seconds = 10
+socket_path = "/run/user/1000/rm/daemon.sock"
+
+[hyprland]
+enabled = true
+instance_signature = "" # empty = auto-detect from $HYPRLAND_INSTANCE_SIGNATURE
+monitor_visibility = true
+
+[visual_idle]
+enabled = true
+background_delay_seconds = 3
+restore_on_focus = true
+
+[cpu]
+enabled = false
+background_weight = 50
+
+[memory]
+enabled = true
+pressure_based = true
+proactive_reclaim = false
+
+[gpu]
+enabled = false
+
+[protection]
+protect_audio = true
+protect_network_services = true
+protect_terminals = true
+protect_development_workloads = true
+protect_accessibility = true
+
+[profiles]
+default = "balanced"
+
+[[profiles.entry]]
+name = "balanced"
+description = "Conservative defaults. Visual idle only, no aggressive CPU or memory limits."
+
+[[profiles.entry]]
+name = "aggressive"
+description = "Stronger background scheduling and memory controls. For low-RAM systems."
+
+[[profiles.entry]]
+name = "battery"
+description = "Battery-aware policies. Reduce background activity on mobile."
+
+[[profiles.entry]]
+name = "performance"
+description = "Minimal intervention. Preserve maximum application throughput."
+
+[[profiles.entry]]
+name = "development"
+description = "Protect compilers, language servers, and build processes."
+
+[[profiles.entry]]
+name = "custom"
+description = "User-defined rules."

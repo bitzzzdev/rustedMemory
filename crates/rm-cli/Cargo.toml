@@ -1,0 +1,20 @@
+[package]
+name = "rm-cli"
+description = "rustedMemory CLI client"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "rm"
+path = "src/main.rs"
+
+[dependencies]
+# Workspace deps
+clap = { workspace = true, features = ["derive"] }
+anyhow = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+# none yet
