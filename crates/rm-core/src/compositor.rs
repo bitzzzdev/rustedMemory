@@ -5,8 +5,8 @@
 //! testable without a running compositor and makes adding new backends
 //! additive rather than invasive.
 
-use crate::types::{Process, Window, Workspace};
 use crate::CoreResult;
+use crate::types::{Process, Window, Workspace};
 use async_trait::async_trait;
 
 /// A source of window, workspace, and process information from a compositor.

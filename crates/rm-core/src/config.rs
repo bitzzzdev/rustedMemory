@@ -7,7 +7,6 @@
 use crate::error::{CoreError, CoreResult};
 use crate::types::{ApplicationClass, OptimizationLevel};
 use serde::Deserialize;
-use std::collections::HashMap;
 use std::path::Path;
 
 /// Top-level configuration.
@@ -110,17 +109,26 @@ pub fn effective_level(config: &Config) -> OptimizationLevel {
 
 /// Classify an application class from a process name / class string.
 pub fn classify_application(name: Option<&str>, class: Option<&str>) -> ApplicationClass {
-    let haystack = format!(
-        "{} {}",
-        name.unwrap_or(""),
-        class.unwrap_or("")
-    )
-    .to_lowercase();
+    let haystack = format!("{} {}", name.unwrap_or(""), class.unwrap_or("")).to_lowercase();
 
     let browsers = ["firefox", "chrome", "chromium", "edge", "brave", "vivaldi"];
     let electrons = ["discord", "spotify", "vscode", "code", "slack", "teams"];
-    let ides = ["vscode", "code", "intellij", "pycharm", "webstorm", "rustrover"];
-    let terminals = ["kitty", "alacritty", "foot", "gnome-terminal", "konsole", "xterm"];
+    let ides = [
+        "vscode",
+        "code",
+        "intellij",
+        "pycharm",
+        "webstorm",
+        "rustrover",
+    ];
+    let terminals = [
+        "kitty",
+        "alacritty",
+        "foot",
+        "gnome-terminal",
+        "konsole",
+        "xterm",
+    ];
     let media = ["spotify", "mpv", "vlc", "obs"];
     let communication = ["discord", "slack", "teams", "telegram", "signal"];
 

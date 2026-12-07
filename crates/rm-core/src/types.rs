@@ -5,8 +5,7 @@
 //! core daemon can be tested without a running Hyprland instance.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 /// The application lifecycle state machine.
 ///
@@ -95,7 +94,7 @@ impl OptimizationLevel {
 }
 
 /// Classification of an application for adapter and policy selection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum ApplicationClass {
     Browser,
     Electron,
@@ -105,13 +104,8 @@ pub enum ApplicationClass {
     Terminal,
     FileManager,
     ImageEditor,
+    #[default]
     Unknown,
-}
-
-impl Default for ApplicationClass {
-    fn default() -> Self {
-        ApplicationClass::Unknown
-    }
 }
 
 impl std::fmt::Display for ApplicationClass {
@@ -244,8 +238,7 @@ pub struct ResourcePressure {
 impl ResourcePressure {
     /// Whether memory is under meaningful pressure (not just high utilization).
     pub fn memory_pressured(&self) -> bool {
-        self.memory_psi_some.unwrap_or(0.0) > 0.0
-            || self.memory_psi_full.unwrap_or(0.0) > 0.0
+        self.memory_psi_some.unwrap_or(0.0) > 0.0 || self.memory_psi_full.unwrap_or(0.0) > 0.0
     }
 
     /// Whether CPU is under meaningful pressure.
