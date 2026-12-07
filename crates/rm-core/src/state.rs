@@ -3,10 +3,10 @@
 //! Transitions are event-driven. The state is always reconcilable against the
 //! actual system state observed by the workspace and process engines.
 
+use crate::CoreResult;
 use crate::types::{
     AppliedOptimization, OptimizationLevel, OptimizationState, OriginalState, Process, Window,
 };
-use crate::CoreResult;
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
@@ -126,7 +126,11 @@ impl StateMachine {
         let changed = state_changed || existing.is_none();
 
         self.by_window.insert(address.clone(), entity);
-        if let Some(pid) = self.by_window.get(&address).and_then(|e| e.process.as_ref()) {
+        if let Some(pid) = self
+            .by_window
+            .get(&address)
+            .and_then(|e| e.process.as_ref())
+        {
             self.by_process.insert(pid.pid, address.clone());
         }
 
@@ -135,12 +139,11 @@ impl StateMachine {
 
     /// Register or update a process associated with a window address.
     pub fn upsert_process(&mut self, address: &str, process: Process) -> CoreResult<bool> {
-        let entity = self
-            .by_window
-            .get_mut(address)
-            .ok_or_else(|| crate::error::CoreError::WindowNotFound {
+        let entity = self.by_window.get_mut(address).ok_or_else(|| {
+            crate::error::CoreError::WindowNotFound {
                 address: address.to_string(),
-            })?;
+            }
+        })?;
 
         entity.process = Some(process.clone());
         self.by_process.insert(process.pid, address.to_string());
@@ -172,11 +175,11 @@ impl StateMachine {
         self.optimizations.insert(key.clone(), applied.clone());
 
         // Mark the owning window as optimized if addressable.
-        if let crate::types::OptimizationTarget::Window(a) = target {
-            if let Some(entity) = self.by_window.get_mut(a) {
-                entity.optimized = true;
-                entity.applied = Some(applied);
-            }
+        if let crate::types::OptimizationTarget::Window(a) = target
+            && let Some(entity) = self.by_window.get_mut(a)
+        {
+            entity.optimized = true;
+            entity.applied = Some(applied);
         }
 
         Ok(())
@@ -194,15 +197,14 @@ impl StateMachine {
         };
 
         let removed = self.optimizations.remove(&key);
-        if let Some(applied) = &removed {
-            if let crate::types::OptimizationTarget::Window(a) = target {
-                if let Some(entity) = self.by_window.get_mut(a) {
-                    entity.optimized = false;
-                    entity.applied = None;
-                    entity.state = OptimizationState::Restoring;
-                    entity.entered_at = SystemTime::now();
-                }
-            }
+        if let Some(_applied) = &removed
+            && let crate::types::OptimizationTarget::Window(a) = target
+            && let Some(entity) = self.by_window.get_mut(a)
+        {
+            entity.optimized = false;
+            entity.applied = None;
+            entity.state = OptimizationState::Restoring;
+            entity.entered_at = SystemTime::now();
         }
 
         Ok(removed.map(|a| a.original))
@@ -263,10 +265,9 @@ impl StateMachine {
             return false;
         }
         // Low CPU activity suggests idle.
-        let low_cpu = process
+        process
             .map(|p| p.cpu_usage < self.config.idle_cpu_threshold)
-            .unwrap_or(false);
-        low_cpu
+            .unwrap_or(false)
     }
 
     pub fn config(&self) -> &StateMachineConfig {
@@ -308,7 +309,7 @@ mod tests {
         assert_eq!(ent.state, OptimizationState::Background);
 
         // Advance time past idle threshold with low cpu.
-        let mut proc = Process {
+        let proc = Process {
             pid: 100,
             ppid: 1,
             name: Some("test".into()),

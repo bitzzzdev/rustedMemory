@@ -15,13 +15,11 @@
 use anyhow::{Context, Result};
 use clap::Parser;
 use rm_core::{
-    init, load_config, CompositorBackend, Config, Event, OptimizationLevel, OptimizationState,
-    StateMachine, StateMachineConfig, TrackedEntity,
+    CompositorBackend, Config, StateMachine, StateMachineConfig, TrackedEntity, init, load_config,
 };
 use rm_hyprland::HyprlandIpc;
 use serde::Serialize;
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::{UnixListener, UnixStream};
@@ -80,6 +78,7 @@ struct ProcessSummary {
 type SharedStatus = Arc<Mutex<DaemonStatus>>;
 
 /// Daemon: orchestrates the backend, state machine, and IPC server.
+#[allow(dead_code)]
 struct Daemon {
     config: Config,
     backend: HyprlandIpc,
@@ -113,7 +112,10 @@ impl Daemon {
         // can still run in offline mode and report that Hyprland is absent.
         match self.backend.connect().await {
             Ok(()) => {
-                info!(backend = self.backend.name(), "compositor backend connected");
+                info!(
+                    backend = self.backend.name(),
+                    "compositor backend connected"
+                );
                 let mut s = status.lock().await;
                 s.backend_connected = true;
             }
@@ -284,10 +286,7 @@ fn trace_entity(entity: &TrackedEntity) {
 async fn handle_client(mut stream: UnixStream, status: SharedStatus) -> Result<()> {
     use tokio::io::AsyncReadExt;
     let mut buf = [0u8; 4096];
-    let n = stream
-        .read(&mut buf)
-        .await
-        .context("read client request")?;
+    let n = stream.read(&mut buf).await.context("read client request")?;
     if n == 0 {
         return Ok(());
     }
@@ -298,12 +297,10 @@ async fn handle_client(mut stream: UnixStream, status: SharedStatus) -> Result<(
             let snap = status.lock().await.clone();
             serde_json::to_string(&snap)?
         }
-        "help" => {
-            serde_json::to_string(&serde_json::json!({
-                "commands": ["status", "help"],
-                "description": "rustedMemory daemon IPC. v0.1.0 observe-only."
-            }))?
-        }
+        "help" => serde_json::to_string(&serde_json::json!({
+            "commands": ["status", "help"],
+            "description": "rustedMemory daemon IPC. v0.1.0 observe-only."
+        }))?,
         _ => serde_json::to_string(&serde_json::json!({
             "error": format!("unknown command: {}", request),
             "commands": ["status", "help"]
@@ -312,7 +309,10 @@ async fn handle_client(mut stream: UnixStream, status: SharedStatus) -> Result<(
 
     let payload = format!("{}\n", response);
     use tokio::io::AsyncWriteExt;
-    stream.write_all(payload.as_bytes()).await.context("write client response")?;
+    stream
+        .write_all(payload.as_bytes())
+        .await
+        .context("write client response")?;
     Ok(())
 }
 
