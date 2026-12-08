@@ -1,6 +1,6 @@
 //! rustedMemory daemon main entry point.
 //!
-//! PHASE 3 scope:
+//! PHASE 4 scope:
 //! - Load configuration.
 //! - Connect to the Hyprland IPC backend (optional; daemon degrades gracefully
 //!   when Hyprland is not running).
@@ -9,6 +9,7 @@
 //! - Evaluate visual-idle decisions via the presentation engine.
 //! - Evaluate optimization levels via the policy engine.
 //! - Apply reversible, policy-driven CPU scheduling via cgroup v2 cpu.weight.
+//! - Monitor memory pressure (PSI) and evaluate reclaim via memory.high.
 //! - Expose a Unix domain socket IPC for the CLI (`rm status`, `rm policies`,
 //!   `rm protect`, `rm profiles`).
 //!
@@ -24,6 +25,7 @@ use rm_core::{
 };
 use rm_cpu::{CpuDecision, CpuEngine};
 use rm_hyprland::HyprlandIpc;
+use rm_memory::{MemoryDecision, MemoryEngine};
 use rm_policy::{PolicyAction, PolicyEngine};
 use rm_presentation::PresentationEngine;
 use serde::Serialize;
@@ -86,7 +88,7 @@ struct ProcessSummary {
 type SharedStatus = Arc<Mutex<DaemonStatus>>;
 
 /// Daemon: orchestrates the backend, state machine, presentation engine,
-/// policy engine, CPU engine, and IPC server.
+/// policy engine, CPU engine, memory engine, and IPC server.
 #[allow(dead_code)]
 struct Daemon {
     config: Config,
@@ -95,6 +97,7 @@ struct Daemon {
     presentation: PresentationEngine,
     policy: PolicyEngine,
     cpu: CpuEngine,
+    memory: MemoryEngine,
     #[allow(dead_code)]
     status: SharedStatus,
 }
@@ -115,6 +118,7 @@ impl Daemon {
                 presentation: PresentationEngine::default(),
                 policy: PolicyEngine::default(),
                 cpu: CpuEngine::default(),
+                memory: MemoryEngine::default(),
                 status: status.clone(),
             },
             status,
@@ -242,7 +246,16 @@ impl Daemon {
             .collect();
 
         for address in addresses {
-            let (window, should_apply, action, state, optimized, cpu_decision, pid) = {
+            let (
+                window,
+                should_apply,
+                action,
+                state,
+                optimized,
+                cpu_decision,
+                memory_decision,
+                pid,
+            ) = {
                 let entity = match self.state_machine.get_window(&address) {
                     Some(e) => e,
                     None => continue,
@@ -265,6 +278,11 @@ impl Daemon {
                 let cpu_decision =
                     process.map_or(CpuDecision::None, |p| self.cpu.evaluate(p, &pressure));
 
+                // Memory engine: decide memory reclaim eligibility.
+                self.memory.update_pressure(pressure);
+                let memory_decision =
+                    process.map_or(MemoryDecision::None, |p| self.memory.evaluate(p));
+
                 (
                     window,
                     should_apply,
@@ -272,6 +290,7 @@ impl Daemon {
                     state,
                     entity.optimized,
                     cpu_decision,
+                    memory_decision,
                     process.map(|p| p.pid),
                 )
             };
@@ -312,6 +331,44 @@ impl Daemon {
                     }
                 }
                 CpuDecision::None => {}
+            }
+
+            // Apply or restore memory.high.
+            let should_restore_memory = self.memory.is_tracked(pid.unwrap_or(0))
+                && pid.is_some()
+                && !matches!(memory_decision, MemoryDecision::ReclaimEligible);
+
+            match memory_decision {
+                MemoryDecision::ReclaimEligible => {
+                    if let Some(pid) = pid {
+                        if !self.memory.is_tracked(pid) {
+                            #[allow(clippy::collapsible_if)]
+                            if let Err(e) = self.memory.capture_original(pid) {
+                                warn!(error = %e, address, pid, "failed to capture memory state");
+                            }
+                        }
+                        // Set memory.high to current RSS as a conservative
+                        // throttle line. Never uses memory.max.
+                        if let Ok(stats) = rm_memory::MemoryEngine::read_stats(pid) {
+                            let limit = stats.rss_bytes.max(1);
+                            if let Err(e) = MemoryEngine::set_memory_high(pid, limit) {
+                                warn!(error = %e, address, pid, "failed to set memory.high");
+                            } else {
+                                info!(address, pid, rss = %stats.rss_bytes, "memory.high applied");
+                            }
+                        }
+                    }
+                }
+                _ if should_restore_memory => {
+                    if let Some(pid) = pid {
+                        if let Err(e) = self.memory.restore(pid) {
+                            warn!(error = %e, address, pid, "failed to restore memory.high");
+                        } else {
+                            info!(address, pid, "memory.high restored");
+                        }
+                    }
+                }
+                _ => {}
             }
         }
 
