@@ -1,0 +1,17 @@
+[package]
+name = "rm-gpu"
+description = "rustedMemory GPU engine: optional vendor-specific telemetry"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# Workspace deps
+async-trait = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+# Core crate
+rm-core = { path = "../rm-core" }
+
+[dev-dependencies]
