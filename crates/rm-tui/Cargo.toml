@@ -1,0 +1,25 @@
+[package]
+name = "rm-tui"
+description = "rustedMemory optional terminal user interface (Ratatui status dashboard)"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "rmtui"
+path = "src/main.rs"
+
+[dependencies]
+# Workspace deps
+anyhow = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+
+# TUI
+ratatui = "0.30"
+crossterm = "0.27"
+
+# Core types for rendering
+rm-core = { path = "../rm-core" }
+
+[dev-dependencies]
+# none yet
