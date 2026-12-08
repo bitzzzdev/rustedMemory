@@ -1,86 +1,46 @@
 {
+  "version": 1,
+  "last_updated_by": "nemotron-3.5-super-vl:free",
+  "last_updated_at": "2026-12-08",
   "project": "rustedMemory",
   "location": "/home/dev/projects/rustedMemory",
-  "created_at": "2026-12-08",
-  "git": {
-    "current_commit": "74da123",
-    "branch": "dev",
-    "status": "PHASE 1 core daemon complete, pushed to GitHub (bitzzzdev) and GitLab (bitzzdev)"
+  "branch": "dev",
+  "commit": "9be19260b36eaf22a48c5d4d34197533a16e0bb5",
+  "remotes": {
+    "origin": "https://github.com/bitzzzdev/rustedMemory",
+    "gitlab": "https://gitlab.com/bitzzdev/rustedMemory"
   },
-  "current_task": "PHASE 2: Presentation engine (visual idle detection, invisible window handling, restoration on focus)",
-  "routing_decision": {
-    "task_type": "substantive_coding_task",
-    "model": "nvidia/nemotron-3.5-super-vl:free",
-    "harness": "OpenCode",
-    "self_awareness_required": true,
-    "research_first_protocol": true
-  },
-  "use_skills": [
-    "skill-router",
-    "agent-self-awareness",
-    "human-writing",
-    "documentation",
-    "code-review",
-    "skill-recall",
-    "ci-watch",
-    "cli-cicd-test",
-    "context-rich-commits",
-    "workspace-rules",
-    "stack-rules",
-    "andrej-karpathy-guidelines",
-    "testing-strategy",
-    "debug-and-fix",
-    "error-docs-lookup",
-    "systematic-issue-sweep",
-    "ponytail",
-    "ponytail-audit",
-    "ponytail-debt"
+  "current_phase": "PHASE 7 complete (release preparation)",
+  "phases_completed": [
+    "PHASE 0: Research",
+    "PHASE 1: Core daemon",
+    "PHASE 2: Presentation engine + policy engine",
+    "PHASE 3: CPU engine (cgroup v2 cpu.weight)",
+    "PHASE 4: Memory engine (PSI, memory.high)",
+    "PHASE 5: GPU engine (vendor telemetry)",
+    "PHASE 6: Adaptive intelligence (battery/thermal)",
+    "PHASE 7: Release preparation (packaging, docs, changelog)"
   ],
-  "skip_skills": [
-    "android-app-dev",
-    "base-package-tracker",
-    "bento-terminal-orchestration",
-    "deep-research",
-    "google-seo-skill",
-    "iris-shaderpack-dev",
-    "minecraft-fabric-mod",
-    "modrinth-rules",
-    "parallel-agent-orchestration",
-    "persistent-goal-execution",
-    "production-ready",
-    "standup",
-    "system-design",
-    "threejs-awwwards-site",
-    "website-layout-replicator",
-    "incident-response",
-    "deploy-checklist",
-    "credential-safety",
-    "issue-research",
-    "architecture",
-    "skill-creator"
+  "crates": [
+    "rm-core", "rm-hyprland", rm-daemon", "rm-cli",
+    "rm-presentation", "rm-policy", "rm-cpu", "rm-memory", "rm-gpu", "rm-adaptive"
   ],
-  "phase_2_scope": {
-    "existing": "crates/rm-presentation with PresentationEngine, VisualIdleDecision, PresentationConfig, adapters module (adapters.rs), and unit tests",
-    "to_implement": [
-      "visual idle detection for invisible windows",
-      "invisible window handling",
-      "restoration on focus",
-      "rendering adapters (default, browser, electron, ide, terminal, media, communication)",
-      "regression tests for PHASE 2",
-      "documentation updates",
-      "CI verification via GitHub Actions on dev"
-    ],
-    "constraints": [
-      "Safe Rust wherever possible; isolate unavoidable unsafe",
-      "Minimize daemon dependencies; prefer Linux-native mechanisms",
-      "Never automatically terminate applications; never SIGSTOP/SIGKILL",
-      "Every optimization must have a measurable purpose",
-      "Add regression tests for defects",
-      "Run cargo build and cargo test before committing",
-      "All CI runs on GitHub Actions on dev, never locally",
-      "Context-rich commits: Why, Changes, Decisions, Gotchas, Verified, Status, Next, Refs; no emoji, no em dashes"
-    ]
-  },
-  "state_file_version": 1,
-  "last_updated_by": "skill-recall / skill-router"
+  "ci_status": "green on GitHub Actions for all commits",
+  "test_count": 39,
+  "test_passing": 39,
+  "license": "DPCL-1.0",
+  "next_steps": [
+    "Optional TUI implementation",
+    "Benchmark publication with measured results",
+    "Cross-system testing",
+    "First stable release tag"
+  ],
+  "skills_loaded": [
+    "agent-self-awareness", "skill-router", "human-writing", "documentation",
+    "code-review", "skill-recall", "workspace-rules", "stack-rules",
+    "ci-watch", "cli-cicd-test", "context-rich-commits", "andrej-karpathy-guidelines",
+    "debug-and-fix", "error-docs-lookup", "testing-strategy", "ponytail",
+    "ponytail-audit", "systematic-issue-sweep"
+  ],
+  "skills_skipped": 21
 }
