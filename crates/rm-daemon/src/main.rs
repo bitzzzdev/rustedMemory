@@ -1,6 +1,6 @@
 //! rustedMemory daemon main entry point.
 //!
-//! PHASE 4 scope:
+//! PHASE 5 scope:
 //! - Load configuration.
 //! - Connect to the Hyprland IPC backend (optional; daemon degrades gracefully
 //!   when Hyprland is not running).
@@ -10,6 +10,7 @@
 //! - Evaluate optimization levels via the policy engine.
 //! - Apply reversible, policy-driven CPU scheduling via cgroup v2 cpu.weight.
 //! - Monitor memory pressure (PSI) and evaluate reclaim via memory.high.
+//! - Monitor GPU utilization via optional vendor-specific backends.
 //! - Expose a Unix domain socket IPC for the CLI (`rm status`, `rm policies`,
 //!   `rm protect`, `rm profiles`).
 //!
@@ -24,6 +25,7 @@ use rm_core::{
     StateMachine, StateMachineConfig, TrackedEntity, init, load_config,
 };
 use rm_cpu::{CpuDecision, CpuEngine};
+use rm_gpu::{GpuDecision, GpuEngine};
 use rm_hyprland::HyprlandIpc;
 use rm_memory::{MemoryDecision, MemoryEngine};
 use rm_policy::{PolicyAction, PolicyEngine};
@@ -88,7 +90,7 @@ struct ProcessSummary {
 type SharedStatus = Arc<Mutex<DaemonStatus>>;
 
 /// Daemon: orchestrates the backend, state machine, presentation engine,
-/// policy engine, CPU engine, memory engine, and IPC server.
+/// policy engine, CPU engine, memory engine, GPU engine, and IPC server.
 #[allow(dead_code)]
 struct Daemon {
     config: Config,
@@ -98,6 +100,7 @@ struct Daemon {
     policy: PolicyEngine,
     cpu: CpuEngine,
     memory: MemoryEngine,
+    gpu: GpuEngine,
     #[allow(dead_code)]
     status: SharedStatus,
 }
@@ -119,6 +122,7 @@ impl Daemon {
                 policy: PolicyEngine::default(),
                 cpu: CpuEngine::default(),
                 memory: MemoryEngine::default(),
+                gpu: GpuEngine::default(),
                 status: status.clone(),
             },
             status,
@@ -199,6 +203,7 @@ impl Daemon {
 
     /// Poll one snapshot from the backend, reconcile the state machine, and
     /// evaluate presentation + policy decisions for each tracked window.
+    #[allow(clippy::collapsible_if)]
     async fn poll_once(&mut self) -> Result<()> {
         if !self.backend.connected() {
             // Offline mode: nothing to observe.
@@ -254,6 +259,7 @@ impl Daemon {
                 optimized,
                 cpu_decision,
                 memory_decision,
+                gpu_decision,
                 pid,
             ) = {
                 let entity = match self.state_machine.get_window(&address) {
@@ -283,6 +289,9 @@ impl Daemon {
                 let memory_decision =
                     process.map_or(MemoryDecision::None, |p| self.memory.evaluate(p));
 
+                // GPU engine: decide GPU rendering reduction.
+                let gpu_decision = process.map_or(GpuDecision::Unknown, |p| self.gpu.evaluate(p));
+
                 (
                     window,
                     should_apply,
@@ -291,6 +300,7 @@ impl Daemon {
                     entity.optimized,
                     cpu_decision,
                     memory_decision,
+                    gpu_decision,
                     process.map(|p| p.pid),
                 )
             };
@@ -334,15 +344,10 @@ impl Daemon {
             }
 
             // Apply or restore memory.high.
-            let should_restore_memory = self.memory.is_tracked(pid.unwrap_or(0))
-                && pid.is_some()
-                && !matches!(memory_decision, MemoryDecision::ReclaimEligible);
-
             match memory_decision {
                 MemoryDecision::ReclaimEligible => {
                     if let Some(pid) = pid {
                         if !self.memory.is_tracked(pid) {
-                            #[allow(clippy::collapsible_if)]
                             if let Err(e) = self.memory.capture_original(pid) {
                                 warn!(error = %e, address, pid, "failed to capture memory state");
                             }
@@ -359,16 +364,32 @@ impl Daemon {
                         }
                     }
                 }
-                _ if should_restore_memory => {
+                _ => {
                     if let Some(pid) = pid {
-                        if let Err(e) = self.memory.restore(pid) {
-                            warn!(error = %e, address, pid, "failed to restore memory.high");
-                        } else {
-                            info!(address, pid, "memory.high restored");
+                        if self.memory.is_tracked(pid) {
+                            if let Err(e) = self.memory.restore(pid) {
+                                warn!(error = %e, address, pid, "failed to restore memory.high");
+                            } else {
+                                info!(address, pid, "memory.high restored");
+                            }
                         }
                     }
                 }
-                _ => {}
+            }
+
+            // Apply or restore GPU rendering reduction.
+            match gpu_decision {
+                GpuDecision::ReduceRendering => {
+                    if let Some(pid) = pid {
+                        info!(address, pid, "GPU background rendering detected");
+                        // GPU rendering reduction is adapter-specific; the
+                        // presentation engine's adapters handle application-
+                        // level rendering control. GPU telemetry is observed
+                        // here for future backend integration.
+                    }
+                }
+                GpuDecision::NormalRendering => {}
+                GpuDecision::Unknown => {}
             }
         }
 
