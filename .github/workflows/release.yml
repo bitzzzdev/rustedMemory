@@ -8,6 +8,9 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
 
+permissions:
+  contents: write
+
 jobs:
   # Determine the release channel and tag from the branch being pushed.
   vars:
