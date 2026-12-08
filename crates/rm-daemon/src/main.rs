@@ -1,6 +1,6 @@
 //! rustedMemory daemon main entry point.
 //!
-//! PHASE 2 scope:
+//! PHASE 3 scope:
 //! - Load configuration.
 //! - Connect to the Hyprland IPC backend (optional; daemon degrades gracefully
 //!   when Hyprland is not running).
@@ -8,8 +8,7 @@
 //!   state machine, and reconcile against actual system state.
 //! - Evaluate visual-idle decisions via the presentation engine.
 //! - Evaluate optimization levels via the policy engine.
-//! - Apply reversible, policy-driven optimizations (cgroup CPU weight,
-//!   memory.high) through adapters.
+//! - Apply reversible, policy-driven CPU scheduling via cgroup v2 cpu.weight.
 //! - Expose a Unix domain socket IPC for the CLI (`rm status`, `rm policies`,
 //!   `rm protect`, `rm profiles`).
 //!
@@ -20,9 +19,10 @@
 use anyhow::{Context, Result};
 use clap::Parser;
 use rm_core::{
-    CompositorBackend, Config, OptimizationLevel, OptimizationState, StateMachine,
-    StateMachineConfig, TrackedEntity, init, load_config,
+    CompositorBackend, Config, OptimizationLevel, OptimizationState, ResourcePressure,
+    StateMachine, StateMachineConfig, TrackedEntity, init, load_config,
 };
+use rm_cpu::{CpuDecision, CpuEngine};
 use rm_hyprland::HyprlandIpc;
 use rm_policy::{PolicyAction, PolicyEngine};
 use rm_presentation::PresentationEngine;
@@ -86,7 +86,7 @@ struct ProcessSummary {
 type SharedStatus = Arc<Mutex<DaemonStatus>>;
 
 /// Daemon: orchestrates the backend, state machine, presentation engine,
-/// policy engine, and IPC server.
+/// policy engine, CPU engine, and IPC server.
 #[allow(dead_code)]
 struct Daemon {
     config: Config,
@@ -94,6 +94,7 @@ struct Daemon {
     state_machine: StateMachine,
     presentation: PresentationEngine,
     policy: PolicyEngine,
+    cpu: CpuEngine,
     #[allow(dead_code)]
     status: SharedStatus,
 }
@@ -113,6 +114,7 @@ impl Daemon {
                 state_machine: StateMachine::new(StateMachineConfig::default()),
                 presentation: PresentationEngine::default(),
                 policy: PolicyEngine::default(),
+                cpu: CpuEngine::default(),
                 status: status.clone(),
             },
             status,
@@ -240,7 +242,7 @@ impl Daemon {
             .collect();
 
         for address in addresses {
-            let (window, should_apply, action, state, optimized) = {
+            let (window, should_apply, action, state, optimized, cpu_decision, pid) = {
                 let entity = match self.state_machine.get_window(&address) {
                     Some(e) => e,
                     None => continue,
@@ -258,7 +260,20 @@ impl Daemon {
                 // Policy engine: decide optimization level.
                 let (action, state) = self.policy.evaluate(&window, process, entity.state);
 
-                (window, should_apply, action, state, entity.optimized)
+                // CPU engine: decide CPU scheduling weight.
+                let pressure = ResourcePressure::default();
+                let cpu_decision =
+                    process.map_or(CpuDecision::None, |p| self.cpu.evaluate(p, &pressure));
+
+                (
+                    window,
+                    should_apply,
+                    action,
+                    state,
+                    entity.optimized,
+                    cpu_decision,
+                    process.map(|p| p.pid),
+                )
             };
 
             // Apply or restore optimization based on policy action.
@@ -274,6 +289,29 @@ impl Daemon {
                     }
                 }
                 PolicyAction::None => {}
+            }
+
+            // Apply or restore CPU weight.
+            match cpu_decision {
+                CpuDecision::Background => {
+                    if let Some(pid) = pid {
+                        if let Err(e) = self.cpu.apply_background(pid) {
+                            warn!(error = %e, address, pid, "failed to apply background CPU weight");
+                        } else {
+                            info!(address, pid, "background CPU weight applied");
+                        }
+                    }
+                }
+                CpuDecision::Restore => {
+                    if let Some(pid) = pid {
+                        if let Err(e) = self.cpu.restore(pid) {
+                            warn!(error = %e, address, pid, "failed to restore CPU weight");
+                        } else {
+                            info!(address, pid, "CPU weight restored");
+                        }
+                    }
+                }
+                CpuDecision::None => {}
             }
         }
 
