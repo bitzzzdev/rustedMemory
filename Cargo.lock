@@ -606,6 +606,8 @@ dependencies = [
  "clap",
  "rm-core",
  "rm-hyprland",
+ "rm-policy",
+ "rm-presentation",
  "serde",
  "serde_json",
  "tokio",
@@ -620,6 +622,33 @@ dependencies = [
  "anyhow",
  "async-trait",
  "nix",
+ "rm-core",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "rm-policy"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rm-core",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "rm-presentation"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
  "rm-core",
  "serde",
  "serde_json",
