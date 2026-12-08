@@ -11,6 +11,7 @@ members = [
   "crates/rm-memory",
   "crates/rm-gpu",
   "crates/rm-adaptive",
+  "crates/rm-tui",
 ]
 
 [workspace.package]
