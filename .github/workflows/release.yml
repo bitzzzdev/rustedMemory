@@ -87,11 +87,11 @@ jobs:
       - name: Build release binary
         run: cargo build --release --target ${{ matrix.target }} --verbose
 
-      - name: Strip binary
+      - name: Strip binary (best-effort)
         run: |
           case "${{ matrix.target }}" in
-            *musl*) strip target/${{ matrix.target }}/release/rmd ;;
-            *) ${{ matrix.target }}-strip target/${{ matrix.target }}/release/rmd 2>/dev/null || strip target/${{ matrix.target }}/release/rmd ;;
+            *musl*) strip target/${{ matrix.target }}/release/rmd 2>/dev/null || true ;;
+            *) ${{ matrix.target }}-strip target/${{ matrix.target }}/release/rmd 2>/dev/null || strip target/${{ matrix.target }}/release/rmd 2>/dev/null || true ;;
           esac
 
       - name: Rename binary with target suffix
