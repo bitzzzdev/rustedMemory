@@ -190,6 +190,31 @@ path_hint() {
   esac
 }
 
+# Install the systemd user service unit file.
+install_systemd_unit() {
+  local unit_name="rustedMemory@.service"
+  local unit_url="https://raw.githubusercontent.com/${REPO}/dev/packaging/systemd/${unit_name}"
+  local systemd_dir="${HOME}/.config/systemd/user"
+  local unit_path="${systemd_dir}/${unit_name}"
+
+  mkdir -p "${systemd_dir}"
+
+  if ! download_to "${unit_url}" "${unit_path}"; then
+    warn "could not download systemd unit file; skipping systemd installation"
+    return 0
+  fi
+
+  # Substitute the actual binary path into the unit file.
+  local tmp_unit
+  tmp_unit="$(mktemp)"
+  sed "s|/usr/bin/rmd|${INSTALL_DIR}/${BINARY_NAME}|g" "${unit_path}" > "${tmp_unit}"
+  mv "${tmp_unit}" "${unit_path}"
+  chmod 644 "${unit_path}"
+
+  log "installed systemd unit -> ${unit_path}"
+  log "enable it with: systemctl --user enable --now ${unit_name}"
+}
+
 ###############################################################################
 # Argument parsing
 ###############################################################################
@@ -353,6 +378,8 @@ main() {
   chmod +x "${tmp_bin}"
   install_binary "${tmp_bin}" "${BINARY_NAME}"
   rm -f "${tmp_bin}"
+
+  install_systemd_unit
 
   # Provide a convenience `rm` shim if it does not exist.
   if [ ! -e "${INSTALL_DIR}/${CLI_NAME}" ] || [ "${FORCE}" -eq 1 ]; then
