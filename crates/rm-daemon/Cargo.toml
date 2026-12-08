@@ -24,6 +24,7 @@ rm-policy = { path = "../rm-policy" }
 rm-cpu = { path = "../rm-cpu" }
 rm-memory = { path = "../rm-memory" }
 rm-gpu = { path = "../rm-gpu" }
+rm-adaptive = { path = "../rm-adaptive" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 [dev-dependencies]

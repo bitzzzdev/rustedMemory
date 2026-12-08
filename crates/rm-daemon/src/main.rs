@@ -20,6 +20,7 @@
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use rm_adaptive::AdaptiveEngine;
 use rm_core::{
     CompositorBackend, Config, OptimizationLevel, OptimizationState, ResourcePressure,
     StateMachine, StateMachineConfig, TrackedEntity, init, load_config,
@@ -90,7 +91,8 @@ struct ProcessSummary {
 type SharedStatus = Arc<Mutex<DaemonStatus>>;
 
 /// Daemon: orchestrates the backend, state machine, presentation engine,
-/// policy engine, CPU engine, memory engine, GPU engine, and IPC server.
+/// policy engine, CPU engine, memory engine, GPU engine, adaptive engine,
+/// and IPC server.
 #[allow(dead_code)]
 struct Daemon {
     config: Config,
@@ -101,6 +103,7 @@ struct Daemon {
     cpu: CpuEngine,
     memory: MemoryEngine,
     gpu: GpuEngine,
+    adaptive: AdaptiveEngine,
     #[allow(dead_code)]
     status: SharedStatus,
 }
@@ -123,6 +126,7 @@ impl Daemon {
                 cpu: CpuEngine::default(),
                 memory: MemoryEngine::default(),
                 gpu: GpuEngine::default(),
+                adaptive: AdaptiveEngine::default(),
                 status: status.clone(),
             },
             status,
@@ -240,6 +244,11 @@ impl Daemon {
             info!(address, "window removed, optimization rolled back");
         }
 
+        // Update adaptive power/thermal state.
+        if let Err(e) = self.adaptive.update_state() {
+            warn!(error = %e, "adaptive state update failed");
+        }
+
         // Evaluate presentation and policy decisions for each tracked window.
         // Collect addresses first to avoid holding an immutable borrow of
         // self.state_machine across mutable optimization calls.
@@ -278,6 +287,16 @@ impl Daemon {
 
                 // Policy engine: decide optimization level.
                 let (action, state) = self.policy.evaluate(&window, process, entity.state);
+
+                // Adaptive engine: adjust optimization level based on power/thermal state.
+                let adjustment = self.adaptive.evaluate();
+                let action = match action {
+                    PolicyAction::Apply(level) => {
+                        let adjusted = self.adaptive.adjust_level(level, adjustment);
+                        PolicyAction::Apply(adjusted)
+                    }
+                    other => other,
+                };
 
                 // CPU engine: decide CPU scheduling weight.
                 let pressure = ResourcePressure::default();

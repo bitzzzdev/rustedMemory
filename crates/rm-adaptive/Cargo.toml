@@ -1,0 +1,16 @@
+[package]
+name = "rm-adaptive"
+description = "rustedMemory adaptive intelligence: battery, thermal, dynamic policies"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# Workspace deps
+serde = { workspace = true, features = ["derive"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+# Core crate
+rm-core = { path = "../rm-core" }
+
+[dev-dependencies]
