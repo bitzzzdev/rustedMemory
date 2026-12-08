@@ -36,6 +36,19 @@ FORCE=0
 INSTALL_DIR="${DEFAULT_INSTALL_DIR}"
 VERBOSE=0
 
+# Locate the system rm binary before we potentially install our own rm shim,
+# so temp-file cleanup never resolves to the shim we ship.
+SYSTEM_RM=""
+for _candidate in /bin/rm /usr/bin/rm; do
+  if [ -x "$_candidate" ] 2>/dev/null; then
+    SYSTEM_RM="$_candidate"
+    break
+  fi
+done
+if [ -z "$SYSTEM_RM" ]; then
+  SYSTEM_RM="rm"
+fi
+
 ###############################################################################
 # Helpers
 ###############################################################################
@@ -377,7 +390,7 @@ main() {
   download_to "${download_url}" "${tmp_bin}"
   chmod +x "${tmp_bin}"
   install_binary "${tmp_bin}" "${BINARY_NAME}"
-  rm -f "${tmp_bin}"
+  "$SYSTEM_RM" -f "${tmp_bin}"
 
   install_systemd_unit
 
