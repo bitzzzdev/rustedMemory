@@ -1,0 +1,144 @@
+name: Multi-arch Release
+
+on:
+  push:
+    branches: [dev, pre-prod, prod]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  # Determine the release channel and tag from the branch being pushed.
+  vars:
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.set.outputs.channel }}
+      prerelease: ${{ steps.set.outputs.prerelease }}
+      tag: ${{ steps.set.outputs.tag }}
+      version: ${{ steps.set.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: set
+        run: |
+          VERSION=$(grep '^version' Cargo.toml | head -1 | cut -d'"' -f2)
+          DATE=$(date +%Y%m%d)
+          RUN="${{ github.run_number }}"
+          case "${{ github.ref_name }}" in
+            dev)
+              echo "channel=alpha" >> $GITHUB_OUTPUT
+              echo "prerelease=true" >> $GITHUB_OUTPUT
+              echo "tag=v${VERSION}-alpha.${DATE}.${RUN}" >> $GITHUB_OUTPUT
+              ;;
+            pre-prod)
+              echo "channel=beta" >> $GITHUB_OUTPUT
+              echo "prerelease=true" >> $GITHUB_OUTPUT
+              echo "tag=v${VERSION}-beta.${DATE}.${RUN}" >> $GITHUB_OUTPUT
+              ;;
+            prod)
+              echo "channel=stable" >> $GITHUB_OUTPUT
+              echo "prerelease=false" >> $GITHUB_OUTPUT
+              echo "tag=v${VERSION}.${DATE}.${RUN}" >> $GITHUB_OUTPUT
+              ;;
+            *)
+              echo "channel=alpha" >> $GITHUB_OUTPUT
+              echo "prerelease=true" >> $GITHUB_OUTPUT
+              echo "tag=v${VERSION}-alpha.${DATE}.${RUN}" >> $GITHUB_OUTPUT
+              ;;
+          esac
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+
+  # Build a release binary for each target architecture.
+  build:
+    needs: vars
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - aarch64-unknown-linux-gnu
+          - armv7-unknown-linux-gnueabihf
+          - i686-unknown-linux-gnu
+          - x86_64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain and target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          target: ${{ matrix.target }}
+
+      - name: Install cross-compilation linkers
+        run: |
+          case "${{ matrix.target }}" in
+            *gnueabihf*)
+              sudo apt-get update -y && sudo apt-get install -y gcc-arm-linux-gnueabihf
+              ;;
+            *aarch64-unknown-linux-gnu*)
+              sudo apt-get update -y && sudo apt-get install -y gcc-aarch64-linux-gnu
+              ;;
+            i686*)
+              sudo apt-get update -y && sudo apt-get install -y gcc-multilib
+              ;;
+          esac
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }} --verbose
+
+      - name: Strip binary
+        run: |
+          case "${{ matrix.target }}" in
+            *musl*) strip target/${{ matrix.target }}/release/rmd ;;
+            *) ${{ matrix.target }}-strip target/${{ matrix.target }}/release/rmd 2>/dev/null || strip target/${{ matrix.target }}/release/rmd ;;
+          esac
+
+      - name: Rename binary with target suffix
+        run: |
+          cp target/${{ matrix.target }}/release/rmd rmd-${{ matrix.target }}
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rmd-${{ matrix.target }}
+          path: rmd-${{ matrix.target }}
+          retention-days: 7
+
+  # Create the GitHub release and upload every architecture binary as an asset.
+  release:
+    needs: [vars, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: List downloaded assets
+        run: ls -la dist
+
+      - name: Create or update GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.vars.outputs.tag }}
+          name: rustedMemory ${{ needs.vars.outputs.channel }} ${{ needs.vars.outputs.tag }}
+          body: |
+            rustedMemory ${{ needs.vars.outputs.channel }} release built from ${{ github.ref_name }}.
+
+            Install the latest binary for your architecture:
+
+            ```sh
+            curl -fsSL https://raw.githubusercontent.com/bitzzzdev/rustedMemory/dev/scripts/install.sh | sh
+            ```
+
+            Select a channel with `--channel alpha|beta|stable`.
+          prerelease: ${{ needs.vars.outputs.prerelease }}
+          draft: false
+          files: |
+            dist/rmd-*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
