@@ -1,0 +1,15 @@
+# Linker configuration for cross-compilation targets.
+#
+# rust-lld (the default host linker) cannot link object files for a foreign
+# architecture (e.g. AArch64 or ARM objects on an x86_64 host). Each failing
+# cross target therefore uses the system cross-compiler driver as its linker,
+# installed by the CI "Install cross-compilation linkers" step.
+#
+# Targets that share the host architecture class (x86_64, i686, x86_64-musl)
+# link correctly with rust-lld and are intentionally left unset.
+
+[target.aarch64-unknown-linux-gnu]
+linker = "aarch64-linux-gnu-gcc"
+
+[target.armv7-unknown-linux-gnueabihf]
+linker = "arm-linux-gnueabihf-gcc"
