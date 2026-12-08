@@ -1,0 +1,19 @@
+[package]
+name = "rm-policy"
+description = "rustedMemory policy engine: optimization levels, protection rules, profiles"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# Workspace deps
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+
+# Core crate
+rm-core = { path = "../rm-core" }
+
+[dev-dependencies]
