@@ -10,6 +10,7 @@ members = [
   "crates/rm-cpu",
   "crates/rm-memory",
   "crates/rm-gpu",
+  "crates/rm-adaptive",
 ]
 
 [workspace.package]
