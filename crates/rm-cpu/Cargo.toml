@@ -1,0 +1,11 @@
+[package]
+name = "rm-cpu"
+description = "rustedMemory CPU engine: cgroup v2 cpu.weight management"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+# Core crate
+rm-core = { path = "../rm-core" }
+
+[dev-dependencies]
