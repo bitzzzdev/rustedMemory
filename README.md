@@ -45,5 +45,57 @@ LICENSE.
 
 ## Status
 
-Early development (PHASE 0 / PHASE 1). Research and core daemon implementation
-in progress. Not yet released.
+PHASE 6 complete (adaptive intelligence). PHASE 1-6 implemented and verified
+on GitHub Actions. Not yet released.
+
+## Architecture
+
+rustedMemory is a modular Rust workspace:
+
+| Crate | Purpose |
+|---|---|
+| `rm-core` | Domain types, state machine, configuration, logging, errors |
+| `rm-hyprland` | Hyprland IPC compositor backend |
+| `rm-daemon` | Daemon lifecycle, poll loop, IPC server |
+| `rm-cli` | CLI client (`rm status`, `rm policies`, `rm protect`, `rm profiles`) |
+| `rm-presentation` | Visual-idle detection, rendering adapters |
+| `rm-policy` | Optimization levels, protection rules, profiles |
+| `rm-cpu` | cgroup v2 cpu.weight management |
+| `rm-memory` | PSI monitoring, memory.high, working-set tracking |
+| `rm-gpu` | Optional vendor-specific GPU telemetry |
+| `rm-adaptive` | Battery/thermal-aware dynamic policy adjustment |
+
+## Optimization levels
+
+| Level | Name | Behavior |
+|---|---|---|
+| 0 | NORMAL | No optimization |
+| 1 | VISUAL IDLE | Reduce unnecessary visual updates |
+| 2 | BACKGROUND | Safe, reversible CPU scheduling adjustments |
+| 3 | MEMORY AWARE | Pressure-gated memory optimization |
+| 4 | CRITICAL PRESSURE | Stronger controls on eligible workloads only |
+| 5 | EXPLICIT SUSPENSION | User-authorized only, never automatic |
+
+Balanced profile is the default.
+
+## CLI
+
+```
+rm status        Show the daemon's current observed state
+rm policies      Show available optimization levels
+rm protect       Show protection command reference
+rm profiles      Show available optimization profiles
+rm help          Show available commands
+```
+
+## Building
+
+```bash
+cargo build --release
+```
+
+## Packaging
+
+A systemd user service unit is provided at
+`packaging/systemd/rustedMemory@.service`. The service requires a delegated
+cgroup subtree (`Delegate=yes`) to write `cpu.weight` and `memory.high`.
