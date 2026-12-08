@@ -1,82 +1,89 @@
 # rustedMemory
 
-An intelligent Linux resource orchestration engine written in Rust.
-
-rustedMemory reduces unnecessary resource consumption across CPU, GPU, RAM,
-memory bandwidth, and power without interrupting the services applications
-provide. It is inspired by Chromium's background-tab lifecycle management,
-applied at the desktop application and process level.
+rustedMemory is an intelligent Linux resource orchestration engine written in Rust. It reduces unnecessary resource consumption (CPU, GPU, RAM, memory bandwidth, power) for applications on inactive workspaces without interrupting the services those applications provide.
 
 ## Core principle
 
-Applications should not need to consume the same resources when they are
-invisible as when they are actively being used, but their important work must
-continue uninterrupted.
+Applications should not need to consume the same resources when they are invisible as when they are actively being used, but their important work must continue uninterrupted.
 
-When an application moves to an inactive workspace, rustedMemory identifies
-opportunities to reduce resource consumption while preserving audio,
-networking, downloads, notifications, SSH, language servers, compilers, and
-other background workloads. Never assume an inactive application is safe to
-suspend.
+When an application moves to an inactive workspace, rustedMemory identifies opportunities to reduce resource consumption while preserving audio, networking, downloads, notifications, SSH, language servers, compilers, and other background workloads. Never assume an inactive application is safe to suspend.
 
-## Target environment
+## Installation
 
-Linux running Hyprland on Wayland, with an architecture designed to support
-other compositors through optional backends. The daemon runs as a systemd user
-service and exposes a Unix domain socket IPC plus a CLI client.
+The fastest way to install rustedMemory is with the curl installer, which always fetches the latest installer from the dev branch:
 
-## Non-negotiable safety rules
+```sh
+curl -fsSL https://raw.githubusercontent.com/bitzzzdev/rustedMemory/dev/scripts/install.sh | sh
+```
 
-- Never automatically terminate applications.
-- Never use SIGSTOP or SIGKILL as an optimization mechanism.
-- Never freeze an entire process tree merely because its window is inactive.
-- Never disable networking, audio, notifications, SSH, downloads, servers, or background jobs without explicit application-specific support and user authorization.
-- Never impose aggressive memory limits by default.
-- Never optimize windows that remain visible on another monitor.
-- Never permanently modify system-wide settings without explicit authorization.
-- Never clear Linux page caches simply to display lower RAM utilization.
-- High RAM utilization alone must never trigger aggressive optimization.
+This installs the `rmd` daemon and the `rm` CLI shim into `$HOME/.local/bin` by default. Add that directory to your PATH if it is not already there.
 
-## License
+Select a release channel with `--channel`:
 
-DPCL-1.0 (Dev Personal & Commercial License). Personal and non-commercial use
-is free. Commercial use requires a separate license from the licensor. See
-LICENSE.
+```sh
+curl -fsSL https://raw.githubusercontent.com/bitzzzdev/rustedMemory/dev/scripts/install.sh | sh -s -- --channel stable --skip-selection
+```
 
-## Status
+Channels:
 
-PHASE 6 complete (adaptive intelligence). PHASE 1-6 implemented and verified
-on GitHub Actions. Not yet released.
+- `alpha` - dev branch builds (prerelease)
+- `beta` - pre-prod branch builds (prerelease)
+- `stable` - prod branch builds (green)
 
-## Architecture
+Use `--skip-selection` to skip the interactive channel prompt and require `--channel`. Use `--update` to refresh the installer itself from the dev branch.
 
-rustedMemory is a modular Rust workspace:
+## Quick start
 
-| Crate | Purpose |
-|---|---|
-| `rm-core` | Domain types, state machine, configuration, logging, errors |
-| `rm-hyprland` | Hyprland IPC compositor backend |
-| `rm-daemon` | Daemon lifecycle, poll loop, IPC server |
-| `rm-cli` | CLI client (`rm status`, `rm policies`, `rm protect`, `rm profiles`) |
-| `rm-presentation` | Visual-idle detection, rendering adapters |
-| `rm-policy` | Optimization levels, protection rules, profiles |
-| `rm-cpu` | cgroup v2 cpu.weight management |
-| `rm-memory` | PSI monitoring, memory.high, working-set tracking |
-| `rm-gpu` | Optional vendor-specific GPU telemetry |
-| `rm-adaptive` | Battery/thermal-aware dynamic policy adjustment |
+1. Install rustedMemory (see Installation above).
+2. Start the daemon as a systemd user service:
 
-## Optimization levels
+```sh
+systemctl --user enable --now rustedMemory@.service
+```
 
-| Level | Name | Behavior |
-|---|---|---|
-| 0 | NORMAL | No optimization |
-| 1 | VISUAL IDLE | Reduce unnecessary visual updates |
-| 2 | BACKGROUND | Safe, reversible CPU scheduling adjustments |
-| 3 | MEMORY AWARE | Pressure-gated memory optimization |
-| 4 | CRITICAL PRESSURE | Stronger controls on eligible workloads only |
-| 5 | EXPLICIT SUSPENSION | User-authorized only, never automatic |
+3. Check the daemon's observed state:
 
-Balanced profile is the default.
+```sh
+rm status
+```
+
+## Configuration
+
+rustedMemory reads TOML configuration. The default file is `config/default.toml`, or pass a path with `--config`. The default profile is `balanced`.
+
+```toml
+[general]
+enabled = true
+log_level = "info"
+
+[hyprland]
+enabled = true
+monitor_visibility = true
+
+[visual_idle]
+enabled = true
+background_delay_seconds = 3
+
+[cpu]
+enabled = false
+background_weight = 50
+
+[memory]
+enabled = true
+pressure_based = true
+proactive_reclaim = false
+
+[protection]
+protect_audio = true
+protect_network_services = true
+protect_terminals = true
+protect_development_workloads = true
+
+[profiles]
+default = "balanced"
+```
+
+Unknown keys are ignored for backward compatibility. See `config/default.toml` for the full commented example.
 
 ## CLI
 
@@ -88,14 +95,18 @@ rm profiles      Show available optimization profiles
 rm help          Show available commands
 ```
 
-## Building
+## Safety
 
-```bash
-cargo build --release
-```
+rustedMemory never automatically terminates applications, never uses SIGSTOP or SIGKILL, never freezes a process tree for an inactive window, never disables networking/audio/notifications/SSH/downloads/servers without explicit authorization, never imposes aggressive memory limits by default, and never optimizes windows that remain visible on another monitor. See docs/safety-model.md.
 
-## Packaging
+## Build from source
 
-A systemd user service unit is provided at
-`packaging/systemd/rustedMemory@.service`. The service requires a delegated
-cgroup subtree (`Delegate=yes`) to write `cpu.weight` and `memory.high`.
+See docs/build-from-source.md.
+
+## Contributing
+
+See CONTRIBUTING.md.
+
+## License
+
+DPCL-1.0 (Dev Personal & Commercial License). Personal and non-commercial use is free; commercial use requires a separate license from the licensor. See LICENSE.
