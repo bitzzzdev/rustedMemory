@@ -614,6 +614,7 @@ dependencies = [
  "rm-core",
  "rm-cpu",
  "rm-hyprland",
+ "rm-memory",
  "rm-policy",
  "rm-presentation",
  "serde",
@@ -634,6 +635,16 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "rm-memory"
+version = "0.1.0"
+dependencies = [
+ "rm-core",
+ "serde",
  "tokio",
  "tracing",
 ]

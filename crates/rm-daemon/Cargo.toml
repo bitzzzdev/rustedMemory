@@ -22,6 +22,7 @@ rm-hyprland = { path = "../rm-hyprland" }
 rm-presentation = { path = "../rm-presentation" }
 rm-policy = { path = "../rm-policy" }
 rm-cpu = { path = "../rm-cpu" }
+rm-memory = { path = "../rm-memory" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 [dev-dependencies]
