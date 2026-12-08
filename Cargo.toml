@@ -5,6 +5,8 @@ members = [
   "crates/rm-hyprland",
   "crates/rm-daemon",
   "crates/rm-cli",
+  "crates/rm-presentation",
+  "crates/rm-policy",
 ]
 
 [workspace.package]

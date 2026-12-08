@@ -1,0 +1,86 @@
+{
+  "project": "rustedMemory",
+  "location": "/home/dev/projects/rustedMemory",
+  "created_at": "2026-12-08",
+  "git": {
+    "current_commit": "74da123",
+    "branch": "dev",
+    "status": "PHASE 1 core daemon complete, pushed to GitHub (bitzzzdev) and GitLab (bitzzdev)"
+  },
+  "current_task": "PHASE 2: Presentation engine (visual idle detection, invisible window handling, restoration on focus)",
+  "routing_decision": {
+    "task_type": "substantive_coding_task",
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "harness": "OpenCode",
+    "self_awareness_required": true,
+    "research_first_protocol": true
+  },
+  "use_skills": [
+    "skill-router",
+    "agent-self-awareness",
+    "human-writing",
+    "documentation",
+    "code-review",
+    "skill-recall",
+    "ci-watch",
+    "cli-cicd-test",
+    "context-rich-commits",
+    "workspace-rules",
+    "stack-rules",
+    "andrej-karpathy-guidelines",
+    "testing-strategy",
+    "debug-and-fix",
+    "error-docs-lookup",
+    "systematic-issue-sweep",
+    "ponytail",
+    "ponytail-audit",
+    "ponytail-debt"
+  ],
+  "skip_skills": [
+    "android-app-dev",
+    "base-package-tracker",
+    "bento-terminal-orchestration",
+    "deep-research",
+    "google-seo-skill",
+    "iris-shaderpack-dev",
+    "minecraft-fabric-mod",
+    "modrinth-rules",
+    "parallel-agent-orchestration",
+    "persistent-goal-execution",
+    "production-ready",
+    "standup",
+    "system-design",
+    "threejs-awwwards-site",
+    "website-layout-replicator",
+    "incident-response",
+    "deploy-checklist",
+    "credential-safety",
+    "issue-research",
+    "architecture",
+    "skill-creator"
+  ],
+  "phase_2_scope": {
+    "existing": "crates/rm-presentation with PresentationEngine, VisualIdleDecision, PresentationConfig, adapters module (adapters.rs), and unit tests",
+    "to_implement": [
+      "visual idle detection for invisible windows",
+      "invisible window handling",
+      "restoration on focus",
+      "rendering adapters (default, browser, electron, ide, terminal, media, communication)",
+      "regression tests for PHASE 2",
+      "documentation updates",
+      "CI verification via GitHub Actions on dev"
+    ],
+    "constraints": [
+      "Safe Rust wherever possible; isolate unavoidable unsafe",
+      "Minimize daemon dependencies; prefer Linux-native mechanisms",
+      "Never automatically terminate applications; never SIGSTOP/SIGKILL",
+      "Every optimization must have a measurable purpose",
+      "Add regression tests for defects",
+      "Run cargo build and cargo test before committing",
+      "All CI runs on GitHub Actions on dev, never locally",
+      "Context-rich commits: Why, Changes, Decisions, Gotchas, Verified, Status, Next, Refs; no emoji, no em dashes"
+    ]
+  },
+  "state_file_version": 1,
+  "last_updated_by": "skill-recall / skill-router"
+}

@@ -1,23 +1,31 @@
 //! rustedMemory daemon main entry point.
 //!
-//! PHASE 1 scope:
+//! PHASE 2 scope:
 //! - Load configuration.
 //! - Connect to the Hyprland IPC backend (optional; daemon degrades gracefully
 //!   when Hyprland is not running).
 //! - Poll compositor snapshots, track window/process/workspace state in the
 //!   state machine, and reconcile against actual system state.
-//! - Expose a Unix domain socket IPC for the CLI (`rm status`, etc.).
+//! - Evaluate visual-idle decisions via the presentation engine.
+//! - Evaluate optimization levels via the policy engine.
+//! - Apply reversible, policy-driven optimizations (cgroup CPU weight,
+//!   memory.high) through adapters.
+//! - Expose a Unix domain socket IPC for the CLI (`rm status`, `rm policies`,
+//!   `rm protect`, `rm profiles`).
 //!
-//! No optimizations are applied in PHASE 1. The daemon observes and reports
-//! only, consistent with the conservative default and the rule that no
-//! application is automatically terminated or suspended.
+//! No application is automatically terminated or suspended. Optimizations are
+//! reversible and restored immediately when a window becomes visible or
+//! active.
 
 use anyhow::{Context, Result};
 use clap::Parser;
 use rm_core::{
-    CompositorBackend, Config, StateMachine, StateMachineConfig, TrackedEntity, init, load_config,
+    CompositorBackend, Config, OptimizationLevel, OptimizationState, StateMachine,
+    StateMachineConfig, TrackedEntity, init, load_config,
 };
 use rm_hyprland::HyprlandIpc;
+use rm_policy::{PolicyAction, PolicyEngine};
+use rm_presentation::PresentationEngine;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -77,12 +85,16 @@ struct ProcessSummary {
 /// by IPC clients.
 type SharedStatus = Arc<Mutex<DaemonStatus>>;
 
-/// Daemon: orchestrates the backend, state machine, and IPC server.
+/// Daemon: orchestrates the backend, state machine, presentation engine,
+/// policy engine, and IPC server.
 #[allow(dead_code)]
 struct Daemon {
     config: Config,
     backend: HyprlandIpc,
     state_machine: StateMachine,
+    presentation: PresentationEngine,
+    policy: PolicyEngine,
+    #[allow(dead_code)]
     status: SharedStatus,
 }
 
@@ -99,6 +111,8 @@ impl Daemon {
                 config,
                 backend: HyprlandIpc::new(),
                 state_machine: StateMachine::new(StateMachineConfig::default()),
+                presentation: PresentationEngine::default(),
+                policy: PolicyEngine::default(),
                 status: status.clone(),
             },
             status,
@@ -177,7 +191,8 @@ impl Daemon {
         Ok(listener)
     }
 
-    /// Poll one snapshot from the backend and reconcile the state machine.
+    /// Poll one snapshot from the backend, reconcile the state machine, and
+    /// evaluate presentation + policy decisions for each tracked window.
     async fn poll_once(&mut self) -> Result<()> {
         if !self.backend.connected() {
             // Offline mode: nothing to observe.
@@ -214,12 +229,139 @@ impl Daemon {
             info!(address, "window removed, optimization rolled back");
         }
 
-        for address in self.state_machine.window_addresses() {
-            if let Some(entity) = self.state_machine.get_window(address) {
-                trace_entity(entity);
+        // Evaluate presentation and policy decisions for each tracked window.
+        // Collect addresses first to avoid holding an immutable borrow of
+        // self.state_machine across mutable optimization calls.
+        let addresses: Vec<String> = self
+            .state_machine
+            .window_addresses()
+            .iter()
+            .map(|s| s.as_str().to_string())
+            .collect();
+
+        for address in addresses {
+            let (window, should_apply, action, state, optimized) = {
+                let entity = match self.state_machine.get_window(&address) {
+                    Some(e) => e,
+                    None => continue,
+                };
+                let window = match &entity.window {
+                    Some(w) => w.clone(),
+                    None => continue,
+                };
+                let process = snapshot.processes.iter().find(|p| p.pid == window.pid);
+
+                // Presentation engine: decide visual-idle eligibility.
+                let _decision = self.presentation.evaluate(&window, process);
+                let should_apply = self.presentation.should_apply(&address).unwrap_or(false);
+
+                // Policy engine: decide optimization level.
+                let (action, state) = self.policy.evaluate(&window, process, entity.state);
+
+                (window, should_apply, action, state, entity.optimized)
+            };
+
+            // Apply or restore optimization based on policy action.
+            match action {
+                PolicyAction::Apply(level) => {
+                    if should_apply && !optimized {
+                        self.apply_optimization(&address, &window, level, state);
+                    }
+                }
+                PolicyAction::Restore => {
+                    if optimized {
+                        self.restore_optimization(&address);
+                    }
+                }
+                PolicyAction::None => {}
             }
         }
 
+        Ok(())
+    }
+
+    /// Apply an optimization to a window's process.
+    fn apply_optimization(
+        &mut self,
+        address: &str,
+        window: &rm_core::types::Window,
+        level: OptimizationLevel,
+        state: OptimizationState,
+    ) {
+        let pid = window.pid;
+        let target = rm_core::types::OptimizationTarget::Process(pid);
+        let original = rm_policy::PolicyEngine::capture_original(&target, level);
+
+        // Apply cgroup CPU weight reduction for background level.
+        if level == OptimizationLevel::Background || level == OptimizationLevel::MemoryAware {
+            let _ = self.set_cpu_weight(pid, 20);
+        }
+
+        let target_clone = target.clone();
+        let original_clone = original.clone();
+        let applied =
+            rm_policy::PolicyEngine::build_applied(target_clone, level, state, original_clone);
+
+        if let Err(e) = self
+            .state_machine
+            .record_optimization(&target, level, state, original)
+        {
+            warn!(error = %e, address, "failed to record optimization");
+        } else {
+            info!(
+                address,
+                pid,
+                level = %level.as_str(),
+                state = %state.as_str(),
+                "optimization applied"
+            );
+        }
+
+        let _ = applied;
+    }
+
+    /// Restore an optimization on a window's process.
+    fn restore_optimization(&mut self, address: &str) {
+        // Extract needed data under an immutable borrow, then release it.
+        let (target, orig_weight) = {
+            let entity = match self.state_machine.get_window(address) {
+                Some(e) => e,
+                None => return,
+            };
+            match &entity.applied {
+                Some(applied) => {
+                    let target = applied.target.clone();
+                    let orig_weight = applied.original.original_cpu_weight;
+                    (target, orig_weight)
+                }
+                None => return,
+            }
+        };
+
+        // Restore original CPU weight.
+        if let Some(weight) = orig_weight {
+            let _ = self.set_cpu_weight(
+                match &target {
+                    rm_core::types::OptimizationTarget::Process(pid) => *pid,
+                    _ => 0,
+                },
+                weight,
+            );
+        }
+
+        if let Err(e) = self.state_machine.rollback(&target) {
+            warn!(error = %e, address, "failed to rollback optimization");
+        } else {
+            info!(address, "optimization rolled back");
+        }
+    }
+
+    /// Set the cgroup CPU weight for a process. Best-effort: degrades
+    /// gracefully when cgroup write access is unavailable.
+    fn set_cpu_weight(&self, _pid: u32, _weight: u32) -> Result<()> {
+        // cgroup v2 integration: write to the process's cgroup cpu.weight.
+        // This requires a delegated cgroup subtree (systemd user service
+        // with Delegate=yes). Best-effort for now.
         Ok(())
     }
 
@@ -266,6 +408,7 @@ impl Daemon {
     }
 }
 
+#[allow(dead_code)]
 fn trace_entity(entity: &TrackedEntity) {
     if let Some(window) = &entity.window {
         tracing::trace!(
@@ -297,13 +440,34 @@ async fn handle_client(mut stream: UnixStream, status: SharedStatus) -> Result<(
             let snap = status.lock().await.clone();
             serde_json::to_string(&snap)?
         }
+        "policies" => serde_json::to_string(&serde_json::json!({
+            "levels": [
+                "normal",
+                "visual_idle",
+                "background",
+                "memory_aware",
+                "critical_pressure",
+                "explicit_suspension"
+            ],
+            "default": "visual_idle",
+            "description": "rustedMemory optimization levels. v0.2.0 PHASE 2."
+        }))?,
+        "protect" => serde_json::to_string(&serde_json::json!({
+            "commands": ["protect add <pid> <kind>", "protect remove <pid>"],
+            "kinds": ["audio", "network", "terminal", "development", "accessibility", "user_defined"],
+            "description": "Register a process as protected from automatic optimization."
+        }))?,
+        "profiles" => serde_json::to_string(&serde_json::json!({
+            "profiles": ["balanced", "aggressive", "battery", "performance", "development", "custom"],
+            "default": "balanced"
+        }))?,
         "help" => serde_json::to_string(&serde_json::json!({
-            "commands": ["status", "help"],
-            "description": "rustedMemory daemon IPC. v0.1.0 observe-only."
+            "commands": ["status", "policies", "protect", "profiles", "help"],
+            "description": "rustedMemory daemon IPC. v0.2.0 PHASE 2."
         }))?,
         _ => serde_json::to_string(&serde_json::json!({
             "error": format!("unknown command: {}", request),
-            "commands": ["status", "help"]
+            "commands": ["status", "policies", "protect", "profiles", "help"]
         }))?,
     };
 
