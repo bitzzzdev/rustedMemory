@@ -1,0 +1,30 @@
+[Unit]
+Description=rustedMemory - Intelligent Linux resource orchestration engine
+Documentation=https://github.com/bitzzzdev/rustedMemory
+After=graphical-session.target
+Wants=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/rmd --config /etc/rustedMemory/default.toml
+Restart=on-failure
+RestartSec=5
+
+# Delegate cgroup subtree so the daemon can write cpu.weight and memory.high
+Delegate=yes
+# Allow writing to cgroup files
+MemoryMax=infinity
+CPUMax=infinity
+
+# Environment
+Environment=XDG_RUNTIME_DIR=/run/user/%I
+Environment=HYPRLAND_INSTANCE_SIGNATURE=
+
+# Security
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/run/user/%I/rm /sys/fs/cgroup
+
+[Install]
+WantedBy=default.target
