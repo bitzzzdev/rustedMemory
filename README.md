@@ -1,3 +1,14 @@
+## ⚠️ Repository Moved to bitzzdev Organization
+
+This repository has been moved to the **bitzzdev organization**.
+
+**New location:** https://github.com/bitzzdev/rustedMemory
+
+Please use the organization repository for all future work. This personal repository is kept for reference only.
+
+---
+
+
 # rustedMemory
 
 rustedMemory is an intelligent Linux resource orchestration engine written in Rust. It reduces unnecessary resource consumption (CPU, GPU, RAM, memory bandwidth, power) for applications on inactive workspaces without interrupting the services those applications provide.
